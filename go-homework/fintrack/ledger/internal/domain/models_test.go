@@ -1,6 +1,9 @@
 package domain
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestTransactionValidate(t *testing.T) {
 	tests := []struct {
@@ -9,6 +12,9 @@ func TestTransactionValidate(t *testing.T) {
 		wantErr bool
 	}{
 		{"valid", Transaction{Amount: 100, Category: "Food", Date: "2026-12-10"}, false},
+		{"NaN amount", Transaction{Amount: math.NaN(), Category: "Food", Date: "2026-12-10"}, true},
+		{"infinite amount", Transaction{Amount: math.Inf(1), Category: "Food", Date: "2026-12-10"}, true},
+		{"blank category", Transaction{Amount: 100, Category: "   ", Date: "2026-12-10"}, true},
 		{"zero amount", Transaction{Amount: 0, Category: "Food", Date: "2026-12-10"}, true},
 		{"negative amount", Transaction{Amount: -100, Category: "Food", Date: "2026-12-10"}, true},
 		{"empty category", Transaction{Amount: 100, Date: "2026-12-10"}, true},
@@ -33,6 +39,9 @@ func TestBudgetValidate(t *testing.T) {
 	}{
 		{"valid", Budget{Category: "Food", Limit: 5000}, false},
 		{"empty category", Budget{Limit: 5000}, true},
+		{"NaN limit", Budget{Category: "Food", Limit: math.NaN()}, true},
+		{"infinite limit", Budget{Category: "Food", Limit: math.Inf(1)}, true},
+		{"blank category", Budget{Category: "   ", Limit: 100}, true},
 		{"zero limit", Budget{Category: "Food", Limit: 0}, true},
 		{"negative limit", Budget{Category: "Food", Limit: -100}, true},
 	}

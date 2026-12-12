@@ -68,18 +68,6 @@ coverage:
 	go test -race -count=1 -covermode=atomic -coverprofile=cover.out ./auth/... ./ledger/... ./gateway/...
 	go tool cover -func=cover.out
 
-.PHONY: public public-url public-stop
-
-public: compose-up
-	docker compose --profile public up -d tunnel
-	docker compose logs --tail=50 tunnel
-
-public-url:
-	docker compose logs --no-color tunnel | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -n 1
-
-public-stop:
-	docker compose --profile public stop tunnel
-
 .PHONY: tunnel-ssh
 
 tunnel-ssh:

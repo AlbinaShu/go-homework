@@ -2,9 +2,7 @@ package service
 
 import (
 	"context"
-	"log"
 	"sync"
-	"time"
 
 	"go-homework/fintrack/ledger/internal/domain"
 )
@@ -14,32 +12,6 @@ func (s *Service) calculateReport(
 ) ([]domain.ReportItem, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-
-	heartbeatDone := make(chan struct{})
-	heartbeatStopped := make(chan struct{})
-
-	go func() {
-		defer close(heartbeatStopped)
-
-		ticker := time.NewTicker(400 * time.Millisecond)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-ticker.C:
-				log.Println("report calculation in progress")
-			case <-heartbeatDone:
-				return
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-
-	defer func() {
-		close(heartbeatDone)
-		<-heartbeatStopped
-	}()
 
 	categories, err := s.reports.Categories(ctx, from, to)
 	if err != nil {

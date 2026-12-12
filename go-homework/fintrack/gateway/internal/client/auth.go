@@ -45,7 +45,7 @@ func (c *AuthClient) Register(
 	login, password string,
 ) (AuthResult, error) {
 	response, err := c.rpc.Register(ctx, &pb.RegisterRequest{
-		Login: login,
+		Login:    login,
 		Password: password,
 	})
 
@@ -55,8 +55,8 @@ func (c *AuthClient) Register(
 
 	return AuthResult{
 		UserID: response.GetUserId(),
-		Login: response.GetLogin(),
-		Token: response.GetToken(),
+		Login:  response.GetLogin(),
+		Token:  response.GetToken(),
 	}, nil
 }
 
@@ -65,7 +65,7 @@ func (c *AuthClient) Login(
 	login, password string,
 ) (AuthResult, error) {
 	response, err := c.rpc.Login(ctx, &pb.LoginRequest{
-		Login: login,
+		Login:    login,
 		Password: password,
 	})
 
@@ -75,7 +75,7 @@ func (c *AuthClient) Login(
 
 	return AuthResult{
 		UserID: response.GetUserId(),
-		Login: response.GetLogin(),
-		Token: response.GetToken(),
+		Login:  response.GetLogin(),
+		Token:  response.GetToken(),
 	}, nil
 }

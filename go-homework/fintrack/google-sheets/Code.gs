@@ -8,8 +8,7 @@ const SHEETS = {
 const TOKEN_KEY = 'FINTRACK_TOKEN';
 const AUTO_SEND_HANDLER = 'autoSend';
 
-// ==================== МЕНЮ ====================
-
+// МЕНЮ
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('FinTrack')
@@ -30,8 +29,7 @@ function onOpen() {
     .addToUi();
 }
 
-// ==================== ЛИСТЫ ====================
-
+// ЛИСТЫ
 function getSheet(name) {
   const book = SpreadsheetApp.getActiveSpreadsheet();
 
@@ -181,8 +179,7 @@ function styleHeader(range) {
     .setVerticalAlignment('middle');
 }
 
-// ==================== НАСТРОЙКИ ====================
-
+// НАСТРОЙКИ
 function setupConnection() {
   const ui = SpreadsheetApp.getUi();
   const sheet = getSheet(SHEETS.SETTINGS);
@@ -257,8 +254,7 @@ function checkConnection() {
   }
 }
 
-// ==================== АВТОРИЗАЦИЯ ====================
-
+// АВТОРИЗАЦИЯ
 function register() {
   authenticate('/api/auth/register');
 }
@@ -369,8 +365,7 @@ function logout() {
   );
 }
 
-// ==================== HTTP API ====================
-
+// HTTP API
 function apiRequest(method, path, body, auth = true) {
   const headers = {
     'X-Pinggy-No-Screen': 'true'
@@ -444,8 +439,7 @@ function apiRequest(method, path, body, auth = true) {
   };
 }
 
-// ==================== ТРАНЗАКЦИИ ====================
-
+// ТРАНЗАКЦИИ
 function sendTransactions() {
   sendRows(
     SHEETS.TRANSACTIONS,
@@ -508,8 +502,7 @@ function sendTransactionRow(sheet, row) {
   }
 }
 
-// ==================== БЮДЖЕТЫ ====================
-
+// БЮДЖЕТЫ
 function sendBudgets() {
   sendRows(
     SHEETS.BUDGETS,
@@ -561,8 +554,7 @@ function sendBudgetRow(sheet, row) {
   }
 }
 
-// ==================== ОТПРАВКА СТРОК ====================
-
+// ОТПРАВКА СТРОК
 function sendRows(sheetName, statusColumn, handler) {
   const ui = SpreadsheetApp.getUi();
 
@@ -620,8 +612,7 @@ function isSent(status) {
   );
 }
 
-// ==================== ОТЧЁТ ====================
-
+// ОТЧЁТ
 function loadReport() {
   const ui = SpreadsheetApp.getUi();
   const sheet = getSheet(SHEETS.REPORT);
@@ -728,8 +719,7 @@ function createReportChart(sheet, count) {
   sheet.insertChart(chart);
 }
 
-// ==================== АВТООТПРАВКА ====================
-
+// АВТООТПРАВКА
 function enableAutoSend() {
   const ui = SpreadsheetApp.getUi();
 
@@ -838,8 +828,7 @@ function autoSend(event) {
   }
 }
 
-// ==================== ВАЛИДАЦИЯ ====================
-
+// ВАЛИДАЦИЯ
 function isEmpty(value) {
   return value === null ||
     value === undefined ||

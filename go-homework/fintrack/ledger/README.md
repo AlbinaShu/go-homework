@@ -1,28 +1,73 @@
-# Ledger — PostgreSQL и Redis
+# Ledger
 
-Ledger больше не хранит бюджеты и транзакции в памяти. Данные читаются и записываются в PostgreSQL, а отчёт по категориям кэшируется в Redis на 30 секунд.
+Микросервис финансовой бизнес-логики проекта FinTrack.
 
-## PostgreSQL
+## Ответственность
 
-```bash
-export DATABASE_URL="postgres://postgres:postgres@localhost:5432/cashapp?sslmode=disable"
-goose -dir ./migrations postgres "$DATABASE_URL" up
-```
+- Управление транзакциями.
+- Управление бюджетами.
+- Проверка превышения бюджета.
+- Формирование финансовых отчетов.
+- Массовая обработка транзакций.
+- Хранение данных в PostgreSQL.
+- Кеширование отчетов и бюджетов в Redis.
 
-Откат:
+## Структура
 
-```bash
-goose -dir ./migrations postgres "$DATABASE_URL" down
-```
-
-Если `DATABASE_URL` не задана, используются `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`.
+| Директория | Назначение |
+|---|---|
+| cmd/ledger | Точка входа |
+| internal/domain | Модели и интерфейсы |
+| internal/service | Бизнес-логика |
+| internal/repository | Репозитории PostgreSQL |
+| internal/cache | Реализация Redis-кеша |
+| internal/grpcserver | gRPC-сервер |
+| migrations | SQL-миграции |
+| ledger/v1 | Сгенерированный gRPC-код |
 
 ## Redis
 
-```bash
-export REDIS_ADDR="localhost:6379"
-export REDIS_DB="0"
-export REDIS_PASSWORD=""
+Отчеты кешируются по пользователю и периоду:
+
+```text
+user:ID:report:v2:summary:FROM:TO
 ```
 
-Ключ отчёта имеет вид `report:summary:<from>:<to>`. TTL — 30 секунд.
+Бюджеты кешируются по пользователю:
+
+```text
+user:ID:budgets:all
+```
+
+TTL составляет 30 секунд.
+
+После изменения бюджета удаляется кеш бюджетов.
+После добавления транзакции удаляется кеш отчетов
+текущего пользователя.
+
+## Конфигурация
+
+- `DATABASE_URL`
+- `REDIS_ADDR`
+- `REDIS_DB`
+- `REDIS_PASSWORD`
+- `LEDGER_PORT`
+
+## Запуск
+
+Из корневой директории FinTrack:
+
+```bash
+make compose-up
+```
+
+Сервис доступен внутри Docker-сети по gRPC.
+
+## Тестирование
+
+```bash
+go test -race ./...
+```
+
+Описание архитектуры и демонстрационные сценарии
+находятся в [основном README](../README.md).

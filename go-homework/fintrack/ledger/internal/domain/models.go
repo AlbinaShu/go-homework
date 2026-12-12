@@ -2,6 +2,8 @@ package domain
 
 import (
 	"errors"
+	"math"
+	"strings"
 	"time"
 )
 
@@ -25,10 +27,10 @@ type Budget struct {
 }
 
 func (tx Transaction) Validate() error {
-	if tx.Amount <= 0 {
+	if tx.Amount <= 0 || math.IsNaN(tx.Amount) || math.IsInf(tx.Amount, 0) {
 		return errors.New("amount must be greater than zero")
 	}
-	if tx.Category == "" {
+	if strings.TrimSpace(tx.Category) == "" {
 		return errors.New("category cannot be empty")
 	}
 	if _, err := time.Parse("2006-01-02", tx.Date); err != nil {
@@ -38,10 +40,10 @@ func (tx Transaction) Validate() error {
 }
 
 func (b Budget) Validate() error {
-	if b.Category == "" {
+	if strings.TrimSpace(b.Category) == "" {
 		return errors.New("category cannot be empty")
 	}
-	if b.Limit <= 0 {
+	if b.Limit <= 0 || math.IsNaN(b.Limit) || math.IsInf(b.Limit, 0) {
 		return errors.New("budget limit must be greater than zero")
 	}
 	return nil

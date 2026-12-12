@@ -1,5 +1,7 @@
 # FinTrack — Google Sheets
 
+[Демонстрационная таблица FinTrack](https://docs.google.com/spreadsheets/d/1y7lQl0n-TSS8nZ64PqdOf0KEntYHV9cOA7T2InUm4Mk/edit)
+
 Google Sheets используется как пользовательский интерфейс
 системы аналитики личных трат FinTrack.
 

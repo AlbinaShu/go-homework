@@ -1,24 +1,50 @@
 # Gateway
 
-Gateway использует тот же HTTP API, но Ledger теперь сохраняет данные в PostgreSQL. Перед запуском должны быть доступны PostgreSQL и Redis, а миграции должны быть применены.
+HTTP API Gateway проекта FinTrack.
+
+## Ответственность
+
+- Прием REST-запросов.
+- Проверка JWT.
+- Валидация входных данных.
+- Вызов Auth и Ledger через gRPC.
+- Преобразование ошибок gRPC в HTTP-статусы.
+- Логирование и таймауты запросов.
+- Ограничение частоты запросов авторизации.
+- Предоставление Swagger и OpenAPI.
+
+## Структура
+
+- `main.go` — запуск HTTP-сервера и регистрация маршрутов.
+- `internal/api/` — обработчики и middleware.
+- `internal/client/` — gRPC-клиенты.
+- `auth/v1/`, `ledger/v1/` — сгенерированный gRPC-код.
+
+## Конфигурация
+
+- `GATEWAY_PORT`
+- `LEDGER_ADDR`
+- `AUTH_ADDR`
+- `JWT_SECRET`
+- `REQUEST_TIMEOUT`
 
 ## Запуск
 
+Из корневой директории FinTrack:
+
 ```bash
-export DATABASE_URL="postgres://postgres:postgres@localhost:5432/cashapp?sslmode=disable"
-export REDIS_ADDR="localhost:6379"
-export REDIS_DB="0"
-go run .
+make compose-up
 ```
 
-Сервер работает на `http://localhost:8080`.
+HTTP API: http://localhost:8080
 
-## Эндпойнты
+Swagger: http://localhost:8080/swagger
 
-- `POST /api/budgets`
-- `GET /api/budgets`
-- `POST /api/transactions`
-- `GET /api/transactions`
-- `GET /api/reports/summary?from=YYYY-MM-DD&to=YYYY-MM-DD`
+Полное описание API и примеры запросов находятся
+в [основном README](../README.md).
 
-Для проверки Redis вызовите отчёт два раза подряд. Первый запрос должен дать `cache miss`, второй — `cache hit` в логах приложения.
+## Тестирование
+
+```bash
+go test -race ./...
+```

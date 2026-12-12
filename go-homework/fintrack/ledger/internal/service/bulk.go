@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 	"sync"
-	"sync/atomic"
 
 	"go-homework/fintrack/ledger/internal/domain"
 )
@@ -44,13 +43,12 @@ func (s *Service) BulkImport(
 	collectorDone := make(chan struct{})
 	producerDone := make(chan struct{})
 
-	// Коллектор результатов.
 	go func() {
 		defer close(collectorDone)
 
 		for result := range results {
 			if result.err != nil {
-				atomic.AddInt64(&rejected, 1)
+				rejected++
 
 				summary.Errors = append(
 					summary.Errors,
@@ -60,12 +58,11 @@ func (s *Service) BulkImport(
 					},
 				)
 			} else {
-				atomic.AddInt64(&accepted, 1)
+				accepted++
 			}
 		}
 	}()
 
-	// Запуск пула воркеров.
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 
@@ -102,7 +99,6 @@ func (s *Service) BulkImport(
 		}()
 	}
 
-	// Отправка заданий.
 	go func() {
 		defer close(producerDone)
 		defer close(jobs)
@@ -120,15 +116,14 @@ func (s *Service) BulkImport(
 		}
 	}()
 
-	// Ожидаем завершения всех участников конвейера.
 	wg.Wait()
 	<-producerDone
 
 	close(results)
 	<-collectorDone
 
-	summary.Accepted = atomic.LoadInt64(&accepted)
-	summary.Rejected = atomic.LoadInt64(&rejected)
+	summary.Accepted = accepted
+	summary.Rejected = rejected
 
 	sort.Slice(summary.Errors, func(i, j int) bool {
 		return summary.Errors[i].Index < summary.Errors[j].Index

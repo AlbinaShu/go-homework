@@ -1,379 +1,623 @@
-# FinTrack — система управления личными финансами
+# FinTrack — система аналитики личных трат
 
-Итоговый проект по разработке микросервисных приложений на Go.
+**Автор:** Альбина Шустова
 
-FinTrack позволяет управлять личными расходами, устанавливать
-бюджеты по категориям, импортировать транзакции и формировать
-аналитические отчёты через REST API и Google Sheets.
+FinTrack — учебный микросервисный проект для учета личных
+расходов, управления бюджетами и формирования финансовых отчетов.
 
-## Функциональность
+Пользователь взаимодействует с системой через REST API
+или интерфейс на базе Google Sheets.
+
+## Возможности
 
 - Регистрация и авторизация пользователей.
-- JWT-аутентификация.
-- Изоляция финансовых данных пользователей.
-- Добавление и просмотр транзакций.
+- Добавление и просмотр расходов.
 - Установка бюджетов по категориям.
 - Контроль превышения бюджета.
-- Формирование отчётов за выбранный период.
-- Расчёт остатков и процента использования бюджета.
+- Формирование отчетов за выбранный период.
+- Расчет остатков бюджетов.
 - Импорт и экспорт транзакций в CSV.
-- Параллельный массовый импорт через Worker Pool.
-- Кеширование отчётов в Redis.
-- Интеграция с Google Sheets.
-- Автоматическая отправка данных из таблицы.
-- Визуализация расходов по категориям.
-- Документация Swagger.
+- Параллельная обработка транзакций и расчет отчетов.
+- Кеширование отчетов и бюджетов в Redis.
+- Работа с данными через Google Sheets.
 
-## Технологический стек
+## Технологии
 
 | Технология | Назначение |
 |---|---|
-| Go | Разработка микросервисов |
-| REST API | Внешний интерфейс |
-| gRPC | Межсервисное взаимодействие |
-| Protocol Buffers | Контракты микросервисов |
+| Go | Реализация микросервисов |
+| REST API | Внешний интерфейс системы |
+| gRPC, Protocol Buffers | Взаимодействие микросервисов |
 | PostgreSQL | Хранение данных |
+| Redis | Кеширование |
 | Goose | Миграции базы данных |
-| Redis | Кеширование отчётов |
-| JWT | Аутентификация |
+| JWT | Авторизация |
 | bcrypt | Хеширование паролей |
-| Docker Compose | Запуск инфраструктуры |
+| Docker Compose | Запуск системы |
 | Swagger / OpenAPI | Документация API |
-| Google Apps Script | Интеграция с Google Sheets |
-| Pinggy | Публичный HTTPS-доступ |
+| Google Sheets, Apps Script | Пользовательский интерфейс |
 
 ## Архитектура
 
-    Google Sheets
-         |
-    Google Apps Script
-         |
-    HTTPS / Pinggy
-         |
-       Gateway
-       /     \
-    gRPC     gRPC
-     /         \
-    Auth      Ledger
-     |        /    \
-     |       /      \
-    PostgreSQL      Redis
+```text
+Google Sheets / HTTP Client
+            |
+         REST API
+            |
+         Gateway
+         /     \
+      gRPC     gRPC
+       /         \
+     Auth       Ledger
+       |        /    \
+       |       /      \
+    PostgreSQL       Redis
+```
 
-Gateway принимает HTTP-запросы, проверяет JWT,
-валидирует входные данные и обращается к микросервисам.
+### Gateway
 
-Auth отвечает за регистрацию, авторизацию,
-хеширование паролей и выпуск JWT.
+Принимает HTTP-запросы, проверяет JWT, валидирует входные
+данные и передает запросы микросервисам через gRPC.
+Преобразует ошибки gRPC в HTTP-статусы.
 
-Ledger реализует бизнес-логику управления транзакциями,
-бюджетами, отчётами и массовым импортом.
+### Auth
 
-PostgreSQL обеспечивает постоянное хранение данных.
+Отвечает за регистрацию, аутентификацию пользователей
+и выпуск JWT. Пароли хранятся в виде bcrypt-хешей.
 
-Redis используется для кеширования отчётов.
+### Ledger
 
-Google Sheets выступает пользовательским интерфейсом.
+Содержит бизнес-логику работы с транзакциями, бюджетами
+и отчетами. Использует PostgreSQL для постоянного хранения
+данных и Redis для кеширования.
 
 ## Структура проекта
 
-    fintrack/
-    ├── auth/
-    ├── gateway/
-    ├── ledger/
-    │   └── migrations/
-    ├── proto/
-    ├── google-sheets/
-    │   ├── Code.gs
-    │   └── README.md
-    ├── docker-compose.yml
-    ├── go.work
-    ├── Makefile
-    ├── .env.example
-    └── README.md
+```text
+fintrack/
+├── auth/              # Сервис авторизации
+├── gateway/           # HTTP API Gateway
+├── ledger/            # Финансовая бизнес-логика
+│   ├── internal/
+│   │   ├── domain/
+│   │   ├── service/
+│   │   ├── repository/
+│   │   ├── cache/
+│   │   └── grpcserver/
+│   └── migrations/
+├── google-sheets/     # Google Apps Script и инструкция
+├── docker-compose.yml
+├── .env.example
+├── go.work
+├── Makefile
+└── README.md
+```
 
-Внутри микросервисов выделены слои предметной области,
-бизнес-логики, репозиториев и транспортных интерфейсов.
-
-## Требования
-
-- Go
-- Docker и Docker Compose
-- Make
-- Goose
-- SSH-клиент для публичного туннеля
-- Google-аккаунт для работы с Google Sheets
+В Ledger бизнес-логика отделена от инфраструктуры.
+Сервисный слой работает с интерфейсами репозиториев
+и кеша, что позволяет тестировать его независимо
+от PostgreSQL и Redis.
 
 ## Запуск проекта
 
-Создать файл конфигурации:
+### Требования
 
-    cp .env.example .env
+- Go 1.24+
+- Docker и Docker Compose
+- Make
+- Goose
+- OpenSSL
+- SSH и аккаунт Google для работы с Google Sheets
 
-Сгенерировать секрет JWT:
+### Настройка окружения
 
-    openssl rand -hex 32
+```bash
+cp .env.example .env
+openssl rand -hex 32
+```
 
-Указать полученное значение в переменной JWT_SECRET
-в файле .env.
+Полученное значение необходимо указать в `.env`
+в переменной `JWT_SECRET`.
 
-Установить Goose, если он отсутствует:
+Установка Goose:
 
-    go install github.com/pressly/goose/v3/cmd/goose@latest
+```bash
+go install github.com/pressly/goose/v3/cmd/goose@latest
+export PATH="$PATH:$(go env GOPATH)/bin"
+```
 
-Добавить Go binaries в PATH:
+Запуск:
 
-    export PATH="$PATH:$(go env GOPATH)/bin"
+```bash
+make compose-up
+```
 
-Запустить проект:
+Команда запускает PostgreSQL, применяет миграции,
+собирает образы микросервисов и запускает контейнеры.
 
-    make compose-up
+Проверка:
 
-Проверить контейнеры:
-
-    docker compose ps
-
-Проверить доступность Gateway:
-
-    curl http://localhost:8080/ping
-    curl http://localhost:8080/ready
+```bash
+docker compose ps
+curl http://localhost:8080/ping
+curl http://localhost:8080/ready
+```
 
 Ожидаемые ответы:
 
-    pong
-    {"status":"ready"}
+```text
+pong
+{"status":"ready"}
+```
 
-## Swagger
+Swagger UI: http://localhost:8080/swagger
 
-Документация доступна после запуска Gateway:
+OpenAPI: http://localhost:8080/openapi.json
 
-- http://localhost:8080/swagger
-- http://localhost:8080/openapi.json
+## Конфигурация
+
+Основные параметры находятся в `.env.example`.
+
+| Переменная | Назначение |
+|---|---|
+| POSTGRES_USER | Пользователь PostgreSQL |
+| POSTGRES_PASSWORD | Пароль PostgreSQL |
+| POSTGRES_DB | Имя базы данных |
+| POSTGRES_PORT | Локальный порт PostgreSQL |
+| DATABASE_URL | Подключение для миграций |
+| LEDGER_DATABASE_URL | Подключение внутри Docker |
+| REDIS_ADDR | Адрес Redis |
+| REDIS_DB | Номер базы Redis |
+| REDIS_PASSWORD | Необязательный пароль Redis |
+| LEDGER_ADDR | Адрес Ledger |
+| AUTH_ADDR | Адрес Auth |
+| GATEWAY_PORT | HTTP-порт Gateway |
+| REQUEST_TIMEOUT | Таймаут HTTP-запросов |
+| JWT_SECRET | Секрет подписи JWT |
+
+В стандартной конфигурации Docker Redis работает
+во внутренней сети без пароля. REDIS_PASSWORD
+используется клиентом при подключении к Redis,
+на котором настроена аутентификация.
+
+Файл `.env` не добавляется в Git.
 
 ## REST API
 
-| Метод | Endpoint | Назначение |
+| Метод | URL | Назначение |
 |---|---|---|
-| GET | /ping | Проверка доступности Gateway |
+| GET | /ping | Проверка доступности |
 | GET | /ready | Проверка готовности |
 | POST | /api/auth/register | Регистрация |
 | POST | /api/auth/login | Авторизация |
 | POST | /api/budgets | Установка бюджета |
-| GET | /api/budgets | Получение бюджетов |
+| GET | /api/budgets | Список бюджетов |
 | POST | /api/transactions | Добавление транзакции |
-| GET | /api/transactions | Получение транзакций |
-| POST | /api/transactions/bulk | Массовый импорт |
+| GET | /api/transactions | Список транзакций |
+| POST | /api/transactions/bulk | Массовое добавление |
 | POST | /api/transactions/import | Импорт CSV |
 | GET | /api/transactions/export | Экспорт CSV |
-| GET | /api/reports/summary | Сводный отчёт |
-| GET | /api/reports/details | Детализированный отчёт |
+| GET | /api/reports/summary | Отчет по категориям |
+| GET | /api/reports/details | Детальный отчет |
 
 Финансовые операции требуют заголовок:
 
-    Authorization: Bearer TOKEN
+```text
+Authorization: Bearer <JWT>
+```
 
-## Примеры запросов
+Основные HTTP-статусы:
 
-Регистрация нового пользователя:
+| Статус | Значение |
+|---|---|
+| 200 | Успешный запрос |
+| 201 | Создание записи |
+| 400 | Некорректные данные |
+| 401 | Отсутствующий или неверный JWT |
+| 409 | Конфликт, превышение бюджета |
+| 429 | Превышение лимита запросов |
+| 500 | Внутренняя ошибка |
+| 504 | Превышение времени ожидания |
 
-    curl -X POST http://localhost:8080/api/auth/register \
-      -H "Content-Type: application/json" \
-      -d '{"login":"demo_user","password":"DemoPassword123!"}'
+## Пример работы с API
 
-Если пользователь уже существует, выполнить авторизацию:
+### Регистрация
 
-    curl -X POST http://localhost:8080/api/auth/login \
-      -H "Content-Type: application/json" \
-      -d '{"login":"demo_user","password":"DemoPassword123!"}'
+```bash
+curl -X POST http://localhost:8080/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"login":"demo_user","password":"DemoPassword123"}'
+```
 
-Скопировать полученный JWT:
+### Авторизация
 
-    export TOKEN="YOUR_JWT_TOKEN"
+```bash
+curl -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"login":"demo_user","password":"DemoPassword123"}'
+```
 
-Установка бюджета:
+Скопируйте токен из ответа:
 
-    curl -i -X POST http://localhost:8080/api/budgets \
-      -H "Authorization: Bearer $TOKEN" \
-      -H "Content-Type: application/json" \
-      -d '{"category":"Food","limit":1000}'
+```bash
+export TOKEN="полученный_токен"
+```
 
-Добавление транзакции:
+### Установка бюджета
 
-    curl -i -X POST http://localhost:8080/api/transactions \
-      -H "Authorization: Bearer $TOKEN" \
-      -H "Content-Type: application/json" \
-      -d '{"amount":450,"category":"Food","description":"Lunch","date":"2026-12-12"}'
+```bash
+curl -X POST http://localhost:8080/api/budgets \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"category":"Food","limit":1000}'
+```
 
-Проверка превышения бюджета:
+### Добавление транзакции
 
-    curl -i -X POST http://localhost:8080/api/transactions \
-      -H "Authorization: Bearer $TOKEN" \
-      -H "Content-Type: application/json" \
-      -d '{"amount":700,"category":"Food","description":"Shopping","date":"2026-12-12"}'
+```bash
+curl -X POST http://localhost:8080/api/transactions \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"amount":450,"category":"Food","description":"Lunch","date":"2026-12-12"}'
+```
 
-Для пользователя без других расходов по категории Food
-ожидается HTTP 409 Conflict.
+### Проверка превышения бюджета
 
-Получение отчёта:
+```bash
+curl -i -X POST http://localhost:8080/api/transactions \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"amount":700,"category":"Food","description":"Shopping","date":"2026-12-12"}'
+```
 
-    curl -H "Authorization: Bearer $TOKEN" \
-      'http://localhost:8080/api/reports/details?from=2026-12-01&to=2026-12-31'
+При бюджете 1000 и расходах 450 операция на сумму 700
+отклоняется с HTTP 409. Транзакция не сохраняется.
 
-Экспорт транзакций:
+### Получение транзакций и бюджетов
 
-    curl -H "Authorization: Bearer $TOKEN" \
-      http://localhost:8080/api/transactions/export \
-      -o transactions.csv
+```bash
+curl http://localhost:8080/api/transactions \
+  -H "Authorization: Bearer $TOKEN"
+
+curl http://localhost:8080/api/budgets \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### Формирование отчета
+
+```bash
+curl "http://localhost:8080/api/reports/summary?from=2026-12-01&to=2026-12-31" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Ожидаемый результат для нового пользователя:
+
+```json
+{"Food":450}
+```
+
+Детальный отчет:
+
+```bash
+curl "http://localhost:8080/api/reports/details?from=2026-12-01&to=2026-12-31" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Детальный отчет содержит расходы, бюджет, остаток
+и процент использования бюджета по категориям.
+
+## PostgreSQL
+
+PostgreSQL является основным хранилищем данных.
+
+Миграции находятся в `ledger/migrations/` и выполняются
+с помощью Goose.
+
+В базе хранятся пользователи, транзакции и бюджеты.
+Данные финансовых операций связаны с ID пользователя.
+
+При повторной установке бюджета для существующей
+категории используется UPSERT.
+
+Для сохранения данных между перезапусками контейнеров
+используется Docker volume `postgres_data`.
+
+Проверка таблиц:
+
+```bash
+docker compose exec db psql -U postgres -d cashapp -c '\dt'
+```
+
+## Redis
+
+Redis используется для уменьшения количества повторных
+запросов к PostgreSQL.
+
+Подключение реализовано через официальный Go-клиент
+`github.com/redis/go-redis/v9`.
+
+### Кешируемые данные
+
+| Данные | Формат ключа | TTL |
+|---|---|---|
+| Отчет | user:ID:report:v2:summary:FROM:TO | 30 секунд |
+| Бюджеты | user:ID:budgets:all | 30 секунд |
+
+Данные хранятся в формате JSON.
+
+ID пользователя включен в ключ для изоляции данных
+разных пользователей.
+
+### Алгоритм кеширования
+
+1. Ledger проверяет наличие данных в Redis.
+2. При cache hit возвращает сохраненный результат.
+3. При cache miss получает данные из PostgreSQL.
+4. Сохраняет результат в Redis с TTL 30 секунд.
+
+После изменения бюджета удаляется кеш бюджетов.
+После успешного добавления транзакции удаляются
+кешированные отчеты текущего пользователя.
+
+Для поиска ключей отчетов используется команда SCAN.
+
+### Демонстрация Redis
+
+Проверка подключения:
+
+```bash
+docker compose exec redis redis-cli ping
+```
+
+Два последовательных запроса отчета:
+
+```bash
+REPORT="http://localhost:8080/api/reports/summary?from=2026-12-01&to=2026-12-31"
+
+curl "$REPORT" -H "Authorization: Bearer $TOKEN"
+curl "$REPORT" -H "Authorization: Bearer $TOKEN"
+```
+
+Просмотр логов:
+
+```bash
+docker compose logs ledger | grep -E 'cache hit|cache miss'
+```
+
+Просмотр ключей:
+
+```bash
+docker compose exec redis redis-cli --scan
+```
+
+Проверка TTL для существующего ключа:
+
+```bash
+docker compose exec redis redis-cli TTL \
+  user:1:report:v2:summary:2026-12-01:2026-12-31
+```
+
+Замените ID пользователя на фактический ID.
+
+Положительное значение TTL показывает оставшееся
+время жизни ключа. Значение -2 означает, что ключ
+отсутствует или уже истек.
+
+После истечения TTL следующий запрос отчета
+снова обращается к PostgreSQL.
+
+Аналогично можно проверить кеш бюджетов двумя
+последовательными запросами GET /api/budgets.
+
+## Параллельная обработка
+
+В проекте используются goroutines, channels,
+sync.WaitGroup, sync.Mutex и context.Context.
+
+### Формирование отчетов
+
+Расходы по категориям рассчитываются параллельно.
+Для ожидания завершения расчетов используется WaitGroup.
+
+### Массовый импорт
+
+Транзакции распределяются между воркерами через канал.
+Результаты обработки собираются в отдельной горутине.
+
+Возвращается количество принятых и отклоненных записей,
+а также ошибки отдельных транзакций.
+
+Количество воркеров ограничено диапазоном от 1 до 32.
+
+### Синхронизация
+
+Mutex защищает операции проверки бюджета и записи
+транзакций от конкурентного изменения данных
+в пределах одного экземпляра Ledger.
+
+Также синхронизируются расчет кешируемого отчета
+и добавление транзакций.
+
+Context используется для передачи отмены и таймаутов
+между HTTP, gRPC и операциями хранения данных.
+
+## Импорт и экспорт CSV
+
+Экспорт:
+
+```bash
+curl http://localhost:8080/api/transactions/export \
+  -H "Authorization: Bearer $TOKEN" \
+  -o transactions.csv
+```
+
+Пример файла для импорта:
+
+```csv
+amount,category,description,date
+100,Transport,Bus,2026-12-12
+150,Transport,Taxi,2026-12-12
+```
+
+Импорт:
+
+```bash
+curl -X POST http://localhost:8080/api/transactions/import \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: text/csv" \
+  --data-binary @transactions.csv
+```
+
+Массовое добавление через JSON:
+
+```bash
+curl -X POST "http://localhost:8080/api/transactions/bulk?workers=4" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '[{"amount":100,"category":"Transport","description":"Bus","date":"2026-12-12"}]'
+```
+
+При импорте применяются те же правила валидации
+и проверки бюджета, что и при обычном добавлении.
 
 ## Google Sheets
 
-Google Sheets используется как интерфейс системы
-без необходимости разработки отдельного frontend-приложения.
+[Демонстрационная таблица FinTrack](https://docs.google.com/spreadsheets/d/1y7lQl0n-TSS8nZ64PqdOf0KEntYHV9cOA7T2InUm4Mk/edit)
 
-Для подключения необходимо предоставить Gateway
-публичный HTTPS-адрес.
+Google Sheets используется как пользовательский
+интерфейс системы.
 
-В отдельном терминале выполнить:
+Реализованы четыре листа:
 
-    make tunnel-ssh
+- Настройки.
+- Транзакции.
+- Бюджеты.
+- Отчет.
 
-Pinggy создаст публичный HTTPS-адрес.
+Интеграция выполнена через Google Apps Script.
+Исходный код находится в `google-sheets/Code.gs`.
 
-Далее:
+### Подключение
 
-1. Создать Google Таблицу.
-2. Открыть Расширения — Apps Script.
-3. Вставить содержимое google-sheets/Code.gs.
-4. Сохранить скрипт и обновить таблицу.
-5. Выбрать FinTrack — Подготовить листы.
-6. Настроить подключение к публичному API.
-7. Зарегистрироваться или авторизоваться.
-8. Включить автоотправку.
+1. Запустить backend командой `make compose-up`.
+2. В отдельном терминале выполнить `make tunnel-ssh`.
+3. Скопировать HTTPS-адрес, предоставленный Pinggy.
+4. Создать Google-таблицу.
+5. Открыть Расширения — Apps Script.
+6. Вставить содержимое `google-sheets/Code.gs`.
+7. Сохранить скрипт и обновить страницу таблицы.
+8. Использовать появившееся меню FinTrack.
+9. Подготовить листы и указать адрес API.
+10. Зарегистрироваться или войти в систему.
 
 Подробная инструкция: [Google Sheets](google-sheets/README.md).
 
 ### Демонстрационный сценарий
 
-Установить бюджеты:
+Для нового пользователя:
 
-| Категория | Бюджет |
-|---|---:|
-| Food | 1000 |
-| Transport | 500 |
+1. Установить бюджет Food — 1000.
+2. Установить бюджет Transport — 500.
+3. Добавить расход Food — 450.
+4. Добавить расход Transport — 150.
+5. Попытаться добавить расход Food — 700.
+6. Убедиться, что операция отклонена.
+7. Сформировать отчет за декабрь 2026 года.
 
-Добавить транзакции:
-
-| Категория | Сумма | Описание |
-|---|---:|---|
-| Food | 450 | Обед |
-| Transport | 150 | Такси |
-| Food | 700 | Продукты |
-
-Последняя транзакция должна быть отклонена
-из-за превышения бюджета.
-
-Результат отчёта для первых двух транзакций:
+Ожидаемый результат:
 
 | Категория | Расходы | Бюджет | Остаток | Использовано |
 |---|---:|---:|---:|---:|
 | Food | 450 | 1000 | 550 | 45% |
 | Transport | 150 | 500 | 350 | 30% |
 
-Общие расходы: 600 рублей.
+Общая сумма расходов: 600.
 
-Google Sheets формирует таблицу отчёта и диаграмму расходов.
-
-## Конкурентность
-
-Массовый импорт транзакций реализован через Worker Pool.
-
-Используются goroutines и механизмы синхронизации Go.
-
-Результат импорта содержит количество принятых
-и отклонённых транзакций, а также ошибки обработки.
-
-## Кеширование
-
-Отчёты кешируются в Redis на 30 секунд.
-
-Ключи кеша учитывают пользователя и период отчёта.
-
-Повторные запросы позволяют получать данные из кеша.
+В Google Sheets также формируется диаграмма
+распределения расходов по категориям.
 
 ## Безопасность
 
 - Пароли хешируются с помощью bcrypt.
-- Финансовые операции требуют JWT.
-- Данные пользователей изолированы.
-- JWT_SECRET хранится в .env.
-- Файл .env исключён из Git.
-- PostgreSQL и Gateway доступны локально через loopback.
-- Межсервисное взаимодействие выполняется внутри Docker-сети.
-- Публичный доступ для Google Sheets предоставляется через HTTPS.
+- JWT подписывается алгоритмом HS256.
+- Финансовые операции требуют авторизации.
+- Данные пользователей изолированы по ID.
+- Секреты передаются через переменные окружения.
+- Redis, Auth и Ledger не публикуются наружу.
+- Для авторизации действует ограничение частоты запросов.
+- HTTP-запросы имеют ограничение времени выполнения.
 
 ## Тестирование
 
-Запуск тестов с Race Detector:
+Запуск unit-тестов и Race Detector:
 
-    make test
+```bash
+make test
+```
 
-Проверка покрытия:
+Проверяются валидация моделей, бизнес-логика,
+контроль бюджета, кеширование бюджетов,
+параллельное формирование отчетов, авторизация
+и HTTP-обработчики.
 
-    make coverage
+Покрытие тестами:
 
-Сборка приложений:
+```bash
+make coverage
+```
 
-    make build
+Команда формирует файл `cover.out` и выводит
+результаты покрытия.
 
-Тестами покрыты:
+Сборка:
 
-- Валидация транзакций и бюджетов.
-- Контроль превышения бюджета.
-- Регистрация и авторизация.
-- Проверка JWT.
-- HTTP-обработчики.
-- Обработка ошибок.
-- Массовый импорт.
-- CSV.
-- Формирование отчётов.
-- Кеширование.
+```bash
+make build
+```
 
-## Результаты проверки
+## Команды Makefile
 
-| Проверка | Результат |
+| Команда | Назначение |
 |---|---|
-| Unit-тесты | Пройдены |
-| Race Detector | Гонки не обнаружены |
-| Общее покрытие | 21,1% |
-| Сборка Auth | Успешно |
-| Сборка Ledger | Успешно |
-| Сборка Gateway | Успешно |
-| Docker Compose | Все 5 сервисов запущены |
-| GET /ping | 200 OK |
-| GET /ready | 200 OK |
-| Публичный HTTPS | Проверен |
-| Google Sheets | Интеграция работает |
-| Формирование отчёта | Проверено |
-| Диаграмма расходов | Проверена |
-
-Общее покрытие включает автоматически сгенерированный
-код Protocol Buffers и gRPC.
+| make build | Сборка микросервисов |
+| make test | Тесты с Race Detector |
+| make coverage | Отчет о покрытии |
+| make migrate-up | Применение миграций |
+| make migrate-down | Откат миграции |
+| make compose-up | Запуск системы |
+| make compose-down | Остановка системы |
+| make logs | Просмотр логов |
+| make tunnel-ssh | Публичный HTTPS-туннель |
 
 ## Ограничения
 
-Проект предназначен для учебной демонстрации.
+Проект предназначен для учебного использования.
 
-Бесплатный туннель Pinggy работает до 60 минут.
-После его перезапуска необходимо обновить адрес API
-в Google Sheets и при необходимости авторизоваться повторно.
+Бюджет ограничивает накопленные расходы по категории.
+Отчет отображает расходы за выбранный период,
+поэтому остаток в отчете рассчитывается относительно
+расходов именно за этот период.
 
-Для постоянного публичного доступа требуется
-развёртывание на сервере с постоянным HTTPS-адресом.
+Синхронизация операций рассчитана на один экземпляр
+Ledger. Для горизонтального масштабирования необходима
+дополнительная синхронизация на уровне базы данных.
 
-Внутреннее gRPC-взаимодействие используется без TLS.
+Для денежных сумм используется float64.
+В промышленной системе предпочтительнее хранить суммы
+в минимальных денежных единицах или использовать
+десятичный тип.
+
+Внутренние gRPC-соединения работают без TLS
+в закрытой Docker-сети.
+
+Pinggy используется для временного доступа из Google
+Sheets. При завершении туннеля необходимо получить
+новый адрес API и обновить настройки таблицы.
 
 ## Остановка проекта
 
-    make compose-down
+```bash
+make compose-down
+```
 
-Для остановки Pinggy нажать Ctrl+C в терминале,
-в котором запущен туннель.
+Данные PostgreSQL сохраняются в Docker volume.

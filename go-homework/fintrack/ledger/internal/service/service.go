@@ -111,7 +111,18 @@ func (s *Service) AddTransaction(ctx context.Context, tx domain.Transaction) (do
 		}
 	}
 
-	return s.transactions.Add(ctx, tx)
+	created, err := s.transactions.Add(ctx, tx)
+	if err != nil {
+		return created, err
+	}
+
+	if cache, ok := s.cache.(interface {
+		DeleteReports(context.Context)
+	}); ok {
+		cache.DeleteReports(ctx)
+	}
+
+	return created, nil
 }
 
 func (s *Service) ListTransactions(ctx context.Context) ([]domain.Transaction, error) {
@@ -132,6 +143,9 @@ func (s *Service) GetReportSummary(ctx context.Context, from, to string) (domain
 	if fromDate.After(toDate) {
 		return domain.ReportSummary{}, errors.New("from must not be after to")
 	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	key := fmt.Sprintf("report:v2:summary:%s:%s", from, to)
 

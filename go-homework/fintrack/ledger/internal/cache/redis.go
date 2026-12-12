@@ -104,3 +104,23 @@ func (c *RedisCache) DeleteBudgets(ctx context.Context) {
 
 	log.Printf("budgets cache invalidated: %s", budgetsKey)
 }
+
+func (c *RedisCache) DeleteReports(ctx context.Context) {
+	userID, err := domain.UserID(ctx)
+	if err != nil {
+		return
+	}
+
+	pattern := fmt.Sprintf("user:%d:report:*", userID)
+	iter := c.client.Scan(ctx, 0, pattern, 100).Iterator()
+
+	for iter.Next(ctx) {
+		if err := c.client.Del(ctx, iter.Val()).Err(); err != nil {
+			log.Printf("redis delete error: %v", err)
+		}
+	}
+
+	if err := iter.Err(); err != nil {
+		log.Printf("redis scan error: %v", err)
+	}
+}

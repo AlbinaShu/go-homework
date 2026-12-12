@@ -33,6 +33,7 @@ services:
       DATABASE_URL: ${LEDGER_DATABASE_URL}
       REDIS_ADDR: ${REDIS_ADDR}
       REDIS_DB: ${REDIS_DB}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       LEDGER_PORT: ${LEDGER_PORT}
     depends_on:
       db:
@@ -79,18 +80,6 @@ services:
     stop_grace_period: 10s
 
 
-  tunnel:
-    image: cloudflare/cloudflared:latest
-    profiles:
-      - public
-    command:
-      - tunnel
-      - --no-autoupdate
-      - --url
-      - http://gateway:${GATEWAY_PORT}
-    depends_on:
-      gateway:
-        condition: service_healthy
 
 volumes:
   postgres_data:
