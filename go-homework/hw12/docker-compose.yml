@@ -1,0 +1,65 @@
+name: fintrack-hw12
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ledger:
+    build:
+      context: ./ledger
+    image: fintrack-hw12-ledger
+    environment:
+      DATABASE_URL: ${LEDGER_DATABASE_URL}
+      REDIS_ADDR: ${REDIS_ADDR}
+      REDIS_DB: ${REDIS_DB}
+      LEDGER_PORT: ${LEDGER_PORT}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 10s
+
+  gateway:
+    build:
+      context: ./gateway
+    image: fintrack-hw12-gateway
+    ports:
+      - "${GATEWAY_PORT}:${GATEWAY_PORT}"
+    environment:
+      LEDGER_ADDR: ${LEDGER_ADDR}
+      GATEWAY_PORT: ${GATEWAY_PORT}
+      REQUEST_TIMEOUT: ${REQUEST_TIMEOUT}
+    depends_on:
+      ledger:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$${GATEWAY_PORT}/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    stop_grace_period: 10s
+
+volumes:
+  postgres_data:
