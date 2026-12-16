@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"os"
 	"strconv"
 	"time"
@@ -53,34 +54,46 @@ func NewService(ctx context.Context) (LedgerService, func(), error) {
 		return nil, nil, fmt.Errorf("ping database: %w", err)
 	}
 
-	redisDB, err := strconv.Atoi(envOrDefault("REDIS_DB", "0"))
-	if err != nil {
-		db.Close()
-		return nil, nil, err
-	}
+	var redisCache domain.Cache
+	var client *redis.Client
 
-	client := redis.NewClient(&redis.Options{
-		Addr:                  envOrDefault("REDIS_ADDR", "localhost:6379"),
-		Password:              os.Getenv("REDIS_PASSWORD"),
-		DB:                    redisDB,
-		ContextTimeoutEnabled: true,
-	})
+	redisAddr := os.Getenv("REDIS_ADDR")
 
-	if err := client.Ping(ctx).Err(); err != nil {
-		client.Close()
-		db.Close()
-		return nil, nil, fmt.Errorf("ping redis: %w", err)
+	if redisAddr != "" {
+		redisDB, err := strconv.Atoi(envOrDefault("REDIS_DB", "0"))
+
+		if err != nil || redisDB < 0 {
+			log.Println("Invalid REDIS_DB, cache disabled")
+		} else {
+			client = redis.NewClient(&redis.Options{
+				Addr:                  redisAddr,
+				Password:              os.Getenv("REDIS_PASSWORD"),
+				DB:                    redisDB,
+				DialTimeout:           cache.OperationTimeout,
+				ReadTimeout:           cache.OperationTimeout,
+				WriteTimeout:          cache.OperationTimeout,
+				PoolTimeout:           cache.OperationTimeout,
+				MaxRetries:            -1,
+				ContextTimeoutEnabled: true,
+			})
+
+			redisCache = cache.New(client)
+		}
 	}
 
 	svc := service.New(
 		pg.NewBudgetRepository(db),
 		pg.NewTransactionRepository(db),
 		pg.NewReportRepository(db),
-		cache.New(client),
+		redisCache,
+		pg.NewTransactionManager(db),
 	)
 
 	closeFn := func() {
-		client.Close()
+		if client != nil {
+			client.Close()
+		}
+
 		db.Close()
 	}
 

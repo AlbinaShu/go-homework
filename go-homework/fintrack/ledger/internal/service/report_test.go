@@ -51,7 +51,7 @@ func TestReportParallel(t *testing.T) {
 		delay: 500 * time.Millisecond,
 	}
 
-	svc := New(nil, nil, repo, nil)
+	svc := newTestService(nil, nil, repo, nil)
 
 	report, err := svc.GetReportSummary(
 		context.Background(),
@@ -93,7 +93,7 @@ func TestReportTimeout(t *testing.T) {
 		delay: 2 * time.Second,
 	}
 
-	svc := New(nil, nil, repo, nil)
+	svc := newTestService(nil, nil, repo, nil)
 
 	ctx, cancel := context.WithTimeout(
 		context.Background(),
@@ -117,7 +117,7 @@ func TestReportTimeout(t *testing.T) {
 }
 
 func TestReportInvalidPeriod(t *testing.T) {
-	svc := New(nil, nil, nil, nil)
+	svc := newTestService(nil, nil, nil, nil)
 
 	cases := []struct {
 		from string

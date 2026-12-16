@@ -9,34 +9,39 @@ import (
 
 type testBudgetCache struct {
 	domain.Cache
-	budgets []domain.Budget
+	budgets map[int64][]domain.Budget
 	hits    int
 	misses  int
 }
 
-func (c *testBudgetCache) GetBudgets(ctx context.Context) ([]domain.Budget, bool) {
-	if c.budgets == nil {
+func (c *testBudgetCache) GetBudgets(
+	_ context.Context,
+	version int64,
+) ([]domain.Budget, bool) {
+	budgets, ok := c.budgets[version]
+
+	if !ok {
 		c.misses++
 		return nil, false
 	}
 
 	c.hits++
-	return c.budgets, true
+	return budgets, true
 }
 
-func (c *testBudgetCache) SetBudgets(ctx context.Context, budgets []domain.Budget) {
-	c.budgets = budgets
-}
-
-func (c *testBudgetCache) DeleteBudgets(ctx context.Context) {
-	c.budgets = nil
+func (c *testBudgetCache) SetBudgets(
+	_ context.Context,
+	version int64,
+	budgets []domain.Budget,
+) {
+	c.budgets[version] = budgets
 }
 
 func TestBudgetCache(t *testing.T) {
 	ctx := context.Background()
 	repo := &budgetRepo{}
-	cache := &testBudgetCache{}
-	svc := New(repo, nil, nil, cache)
+	cache := &testBudgetCache{budgets: make(map[int64][]domain.Budget)}
+	svc := newTestService(repo, nil, nil, cache)
 
 	if err := svc.SetBudget(ctx, domain.Budget{
 		Category: "Food",
@@ -67,8 +72,8 @@ func TestBudgetCache(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if cache.budgets != nil {
-		t.Fatal("cache was not invalidated")
+	if len(cache.budgets[1]) != 1 || cache.budgets[1][0].Limit != 5000 {
+		t.Fatal("previous version was overwritten")
 	}
 
 	budgets, err := svc.ListBudgets(ctx)

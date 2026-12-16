@@ -88,7 +88,7 @@ func TestGetReportDetails(t *testing.T) {
 			budgets := &budgetRepo{}
 			reports := &detailsReportRepo{totals: tt.totals}
 
-			svc := New(budgets, nil, reports, nil)
+			svc := newTestService(budgets, nil, reports, nil)
 
 			err := svc.SetBudget(ctx, domain.Budget{
 				Category: "Food",

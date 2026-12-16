@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
+
 	"time"
 
 	"go-homework/fintrack/ledger/internal/domain"
@@ -25,7 +25,7 @@ type Service struct {
 	transactions domain.TransactionRepository
 	reports      domain.ReportRepository
 	cache        domain.Cache
-	mu           sync.Mutex
+	txManager    domain.TransactionManager
 }
 
 func New(
@@ -33,12 +33,14 @@ func New(
 	transactions domain.TransactionRepository,
 	reports domain.ReportRepository,
 	cache domain.Cache,
+	txManager domain.TransactionManager,
 ) *Service {
 	return &Service{
 		budgets:      budgets,
 		transactions: transactions,
 		reports:      reports,
 		cache:        cache,
+		txManager:    txManager,
 	}
 }
 
@@ -47,28 +49,27 @@ func (s *Service) SetBudget(ctx context.Context, b domain.Budget) error {
 		return err
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if err := s.budgets.Set(ctx, b); err != nil {
-		return err
-	}
-
-	if s.cache != nil {
-		s.cache.DeleteBudgets(ctx)
-	}
-
-	return nil
+	return s.txManager.Run(ctx, b.Category, func(
+		budgets domain.BudgetRepository,
+		_ domain.TransactionRepository,
+	) error {
+		return budgets.Set(ctx, b)
+	})
 }
 
 func (s *Service) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 
-	if s.cache != nil {
-		if budgets, ok := s.cache.GetBudgets(ctx); ok {
-			return budgets, ctx.Err()
-		}
+	if s.cache == nil {
+		return s.budgets.List(ctx)
+	}
+
+	version, err := s.budgets.CacheVersion(ctx)
+	if err != nil {
+		return s.budgets.List(ctx)
+	}
+
+	if budgets, ok := s.cache.GetBudgets(ctx, version); ok {
+		return budgets, ctx.Err()
 	}
 
 	budgets, err := s.budgets.List(ctx)
@@ -76,50 +77,51 @@ func (s *Service) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
 		return nil, err
 	}
 
-	if s.cache != nil {
-		s.cache.SetBudgets(ctx, budgets)
-	}
+	s.cache.SetBudgets(ctx, version, budgets)
 
 	return budgets, ctx.Err()
 }
 
-func (s *Service) AddTransaction(ctx context.Context, tx domain.Transaction) (domain.Transaction, error) {
+func (s *Service) AddTransaction(
+	ctx context.Context,
+	tx domain.Transaction,
+) (domain.Transaction, error) {
 	if err := tx.Validate(); err != nil {
 		return tx, err
 	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
 
 	if err := ctx.Err(); err != nil {
 		return tx, err
 	}
 
-	budget, exists, err := s.budgets.Get(ctx, tx.Category)
+	var created domain.Transaction
+
+	err := s.txManager.Run(ctx, tx.Category, func(
+		budgets domain.BudgetRepository,
+		transactions domain.TransactionRepository,
+	) error {
+		budget, exists, err := budgets.Get(ctx, tx.Category)
+		if err != nil {
+			return err
+		}
+
+		if exists {
+			spent, err := transactions.SumByCategory(ctx, tx.Category)
+			if err != nil {
+				return err
+			}
+
+			if spent+tx.Amount > budget.Limit {
+				return domain.ErrBudgetExceeded
+			}
+		}
+
+		created, err = transactions.Add(ctx, tx)
+		return err
+	})
+
 	if err != nil {
 		return tx, err
-	}
-
-	if exists {
-		spent, err := s.transactions.SumByCategory(ctx, tx.Category)
-		if err != nil {
-			return tx, err
-		}
-
-		if spent+tx.Amount > budget.Limit {
-			return tx, domain.ErrBudgetExceeded
-		}
-	}
-
-	created, err := s.transactions.Add(ctx, tx)
-	if err != nil {
-		return created, err
-	}
-
-	if cache, ok := s.cache.(interface {
-		DeleteReports(context.Context)
-	}); ok {
-		cache.DeleteReports(ctx)
 	}
 
 	return created, nil
@@ -144,14 +146,19 @@ func (s *Service) GetReportSummary(ctx context.Context, from, to string) (domain
 		return domain.ReportSummary{}, errors.New("from must not be after to")
 	}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	key := fmt.Sprintf("report:v2:summary:%s:%s", from, to)
+	var key string
 
 	if s.cache != nil {
-		if result, ok := s.cache.Get(ctx, key); ok {
-			return result, ctx.Err()
+		version, err := s.transactions.CacheVersion(ctx)
+		if err == nil {
+			key = fmt.Sprintf(
+				"report:v3:%d:summary:%s:%s",
+				version, from, to,
+			)
+
+			if result, ok := s.cache.Get(ctx, key); ok {
+				return result, ctx.Err()
+			}
 		}
 	}
 
@@ -170,7 +177,7 @@ func (s *Service) GetReportSummary(ctx context.Context, from, to string) (domain
 		Items: items,
 	}
 
-	if s.cache != nil {
+	if key != "" {
 		s.cache.Set(ctx, key, result)
 	}
 

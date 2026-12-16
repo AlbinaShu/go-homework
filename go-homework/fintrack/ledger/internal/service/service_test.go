@@ -9,11 +9,13 @@ import (
 )
 
 type budgetRepo struct {
-	budget domain.Budget
-	exists bool
+	version int64
+	budget  domain.Budget
+	exists  bool
 }
 
 func (r *budgetRepo) Set(ctx context.Context, b domain.Budget) error {
+	r.version++
 	r.budget = b
 	r.exists = true
 	return nil
@@ -82,7 +84,7 @@ func TestAddTransaction(t *testing.T) {
 				},
 			}
 
-			svc := New(budgets, transactions, nil, nil)
+			svc := newTestService(budgets, transactions, nil, nil)
 
 			created, err := svc.AddTransaction(ctx, domain.Transaction{
 				Amount:   tt.amount,
@@ -114,7 +116,7 @@ func TestAddTransaction(t *testing.T) {
 func TestSetBudget(t *testing.T) {
 	ctx := context.Background()
 	budgets := &budgetRepo{}
-	svc := New(budgets, &transactionRepo{}, nil, nil)
+	svc := newTestService(budgets, &transactionRepo{}, nil, nil)
 
 	err := svc.SetBudget(ctx, domain.Budget{
 		Category: "Food",
@@ -140,4 +142,12 @@ func TestSetBudget(t *testing.T) {
 	if len(result) != 1 || result[0].Limit != 7000 {
 		t.Errorf("unexpected budgets: %v", result)
 	}
+}
+
+func (r *budgetRepo) CacheVersion(context.Context) (int64, error) {
+	return r.version, nil
+}
+
+func (r *transactionRepo) CacheVersion(context.Context) (int64, error) {
+	return int64(len(r.transactions)), nil
 }

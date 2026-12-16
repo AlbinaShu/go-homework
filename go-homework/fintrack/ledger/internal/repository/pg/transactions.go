@@ -2,25 +2,28 @@ package pg
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"go-homework/fintrack/ledger/internal/domain"
 )
 
 type TransactionRepository struct {
-	db *sql.DB
+	db DB
 }
 
-func NewTransactionRepository(db *sql.DB) *TransactionRepository {
+func NewTransactionRepository(db DB) *TransactionRepository {
 	return &TransactionRepository{db: db}
 }
 
-func (r *TransactionRepository) Add(ctx context.Context, tx domain.Transaction) (domain.Transaction, error) {
+func (r *TransactionRepository) Add(
+	ctx context.Context,
+	tx domain.Transaction,
+) (domain.Transaction, error) {
 	userID, err := domain.UserID(ctx)
 	if err != nil {
 		return tx, err
 	}
+
 	date, err := time.Parse("2006-01-02", tx.Date)
 	if err != nil {
 		return tx, err
@@ -28,9 +31,20 @@ func (r *TransactionRepository) Add(ctx context.Context, tx domain.Transaction) 
 
 	err = r.db.QueryRowContext(ctx, `
         INSERT INTO expenses(amount, category, description, date, user_id)
-        VALUES($1, $2, $3, $4, $5)
+        VALUES ($1, $2, $3, $4, $5)
         RETURNING id
     `, tx.Amount, tx.Category, tx.Description, date, userID).Scan(&tx.ID)
+
+	if err != nil {
+		return tx, err
+	}
+
+	_, err = r.db.ExecContext(ctx, `
+        INSERT INTO cache_versions(user_id, report_version)
+        VALUES ($1, 1)
+        ON CONFLICT (user_id)
+        DO UPDATE SET report_version = cache_versions.report_version + 1
+    `, userID)
 
 	return tx, err
 }
@@ -75,4 +89,23 @@ func (r *TransactionRepository) SumByCategory(ctx context.Context, category stri
     `, category, userID).Scan(&total)
 
 	return total, err
+}
+
+func (r *TransactionRepository) CacheVersion(ctx context.Context) (int64, error) {
+	userID, err := domain.UserID(ctx)
+	if err != nil {
+		return 0, err
+	}
+
+	var version int64
+
+	err = r.db.QueryRowContext(ctx, `
+        SELECT COALESCE((
+            SELECT report_version
+            FROM cache_versions
+            WHERE user_id = $1
+        ), 0)
+    `, userID).Scan(&version)
+
+	return version, err
 }

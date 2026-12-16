@@ -19,7 +19,7 @@ func TestBulkImportConcurrentBudget(t *testing.T) {
 	}
 
 	transactions := &transactionRepo{}
-	svc := New(budgets, transactions, nil, nil)
+	svc := newTestService(budgets, transactions, nil, nil)
 
 	input := make([]domain.Transaction, 100)
 
@@ -59,7 +59,7 @@ func TestBulkImportConcurrentBudget(t *testing.T) {
 }
 
 func TestBulkImportEmpty(t *testing.T) {
-	svc := New(nil, nil, nil, nil)
+	svc := newTestService(nil, nil, nil, nil)
 
 	result, err := svc.BulkImport(
 		context.Background(), nil, 4,
@@ -75,7 +75,7 @@ func TestBulkImportEmpty(t *testing.T) {
 }
 
 func TestBulkImportInvalidWorkers(t *testing.T) {
-	svc := New(nil, nil, nil, nil)
+	svc := newTestService(nil, nil, nil, nil)
 
 	_, err := svc.BulkImport(
 		context.Background(), nil, 0,
@@ -113,7 +113,7 @@ func (r *slowBulkRepo) Add(
 func TestBulkImportTimeout(t *testing.T) {
 	transactions := &slowBulkRepo{}
 
-	svc := New(
+	svc := newTestService(
 		&budgetRepo{}, transactions, nil, nil,
 	)
 
