@@ -9,10 +9,10 @@ import (
 )
 
 type BudgetRepository struct {
-	db *sql.DB
+	db DB
 }
 
-func NewBudgetRepository(db *sql.DB) *BudgetRepository {
+func NewBudgetRepository(db DB) *BudgetRepository {
 	return &BudgetRepository{db: db}
 }
 
@@ -21,12 +21,25 @@ func (r *BudgetRepository) Set(ctx context.Context, b domain.Budget) error {
 	if err != nil {
 		return err
 	}
+
 	_, err = r.db.ExecContext(ctx, `
         INSERT INTO budgets(category, limit_amount, user_id)
-        VALUES($1, $2, $3)
-        ON CONFLICT(user_id, category)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (user_id, category)
         DO UPDATE SET limit_amount = EXCLUDED.limit_amount
     `, b.Category, b.Limit, userID)
+
+	if err != nil {
+		return err
+	}
+
+	_, err = r.db.ExecContext(ctx, `
+        INSERT INTO cache_versions(user_id, budget_version)
+        VALUES ($1, 1)
+        ON CONFLICT (user_id)
+        DO UPDATE SET budget_version = cache_versions.budget_version + 1
+    `, userID)
+
 	return err
 }
 
@@ -70,4 +83,23 @@ func (r *BudgetRepository) List(ctx context.Context) ([]domain.Budget, error) {
 		result = append(result, b)
 	}
 	return result, rows.Err()
+}
+
+func (r *BudgetRepository) CacheVersion(ctx context.Context) (int64, error) {
+	userID, err := domain.UserID(ctx)
+	if err != nil {
+		return 0, err
+	}
+
+	var version int64
+
+	err = r.db.QueryRowContext(ctx, `
+        SELECT COALESCE((
+            SELECT budget_version
+            FROM cache_versions
+            WHERE user_id = $1
+        ), 0)
+    `, userID).Scan(&version)
+
+	return version, err
 }

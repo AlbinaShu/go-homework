@@ -4,12 +4,14 @@ import (
 	"context"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
 	"go-homework/fintrack/ledger"
+	"go-homework/fintrack/ledger/internal/cache"
 	"go-homework/fintrack/ledger/internal/grpcserver"
 	pb "go-homework/fintrack/ledger/ledger/v1"
 
@@ -34,7 +36,7 @@ func main() {
 
 	defer closeFn()
 
-	log.Println("Ledger connected to PostgreSQL and Redis")
+	log.Println("Ledger connected to PostgreSQL")
 
 	port := os.Getenv("LEDGER_PORT")
 	if port == "" {
@@ -68,6 +70,33 @@ func main() {
 	)
 
 	reflection.Register(server)
+
+	metricsMux := http.NewServeMux()
+
+	metricsMux.HandleFunc("GET /metrics", cache.MetricsHandler)
+
+	metricsAddr := os.Getenv("LEDGER_METRICS_ADDR")
+	if metricsAddr == "" {
+		metricsAddr = "127.0.0.1:9090"
+	}
+
+	metricsServer := &http.Server{
+		Addr:              metricsAddr,
+		Handler:           metricsMux,
+		ReadHeaderTimeout: 2 * time.Second,
+		WriteTimeout:      2 * time.Second,
+	}
+
+	defer metricsServer.Close()
+
+	go func() {
+		log.Printf("Metrics server started on %s", metricsAddr)
+
+		err := metricsServer.ListenAndServe()
+		if err != nil && err != http.ErrServerClosed {
+			log.Printf("Metrics server error: %v", err)
+		}
+	}()
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)

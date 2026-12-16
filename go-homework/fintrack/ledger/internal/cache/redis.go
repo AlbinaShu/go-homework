@@ -3,12 +3,17 @@ package cache
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 	"go-homework/fintrack/ledger/internal/domain"
+)
+
+const (
+	OperationTimeout = 100 * time.Millisecond
+	cacheTTL         = 30 * time.Second
 )
 
 type RedisCache struct {
@@ -19,108 +24,126 @@ func New(client *redis.Client) *RedisCache {
 	return &RedisCache{client: client}
 }
 
-func (c *RedisCache) Get(ctx context.Context, key string) (domain.ReportSummary, bool) {
+func (c *RedisCache) get(
+	ctx context.Context,
+	key string,
+	target any,
+	kind string,
+) bool {
+	ctx, cancel := context.WithTimeout(ctx, OperationTimeout)
+	defer cancel()
+
+	data, err := c.client.Get(ctx, key).Bytes()
+
+	if errors.Is(err, redis.Nil) {
+		metrics.Add(kind+"_miss", 1)
+		return false
+	}
+
+	if err != nil {
+		metrics.Add(kind+"_read_error", 1)
+		return false
+	}
+
+	if err := json.Unmarshal(data, target); err != nil {
+		metrics.Add(kind+"_read_error", 1)
+		return false
+	}
+
+	metrics.Add(kind+"_hit", 1)
+	return true
+}
+
+func (c *RedisCache) set(
+	ctx context.Context,
+	key string,
+	value any,
+	kind string,
+) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		metrics.Add(kind+"_write_error", 1)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, OperationTimeout)
+	defer cancel()
+
+	if err := c.client.Set(ctx, key, data, cacheTTL).Err(); err != nil {
+		metrics.Add(kind+"_write_error", 1)
+	}
+}
+
+func (c *RedisCache) Get(
+	ctx context.Context,
+	key string,
+) (domain.ReportSummary, bool) {
 	var result domain.ReportSummary
+
 	userID, err := domain.UserID(ctx)
 	if err != nil {
 		return result, false
 	}
+
 	key = fmt.Sprintf("user:%d:%s", userID, key)
 
-	data, err := c.client.Get(ctx, key).Bytes()
-	if err == nil && json.Unmarshal(data, &result) == nil {
-		log.Printf("report cache hit: %s", key)
-		return result, true
-	}
+	ok := c.get(ctx, key, &result, "report")
 
-	log.Printf("report cache miss: %s", key)
-	return result, false
+	return result, ok
 }
 
-func (c *RedisCache) Set(ctx context.Context, key string, report domain.ReportSummary) {
+func (c *RedisCache) Set(
+	ctx context.Context,
+	key string,
+	report domain.ReportSummary,
+) {
 	userID, err := domain.UserID(ctx)
 	if err != nil {
 		return
 	}
+
 	key = fmt.Sprintf("user:%d:%s", userID, key)
-	data, err := json.Marshal(report)
-	if err != nil {
-		return
-	}
 
-	if err := c.client.Set(ctx, key, data, 30*time.Second).Err(); err != nil {
-		log.Printf("redis set error: %v", err)
-	}
+	c.set(ctx, key, report, "report")
 }
 
-func budgetCacheKey(userID int64) string {
-	return fmt.Sprintf("user:%d:budgets:all", userID)
+func budgetCacheKey(userID, version int64) string {
+	return fmt.Sprintf(
+		"user:%d:budgets:v3:%d:all",
+		userID,
+		version,
+	)
 }
 
-func (c *RedisCache) GetBudgets(ctx context.Context) ([]domain.Budget, bool) {
+func (c *RedisCache) GetBudgets(
+	ctx context.Context,
+	version int64,
+) ([]domain.Budget, bool) {
 	var budgets []domain.Budget
+
 	userID, err := domain.UserID(ctx)
 	if err != nil {
 		return nil, false
 	}
-	budgetsKey := budgetCacheKey(userID)
 
-	data, err := c.client.Get(ctx, budgetsKey).Bytes()
-	if err == nil && json.Unmarshal(data, &budgets) == nil {
-		log.Printf("budgets cache hit: %s", budgetsKey)
-		return budgets, true
-	}
+	key := budgetCacheKey(userID, version)
 
-	log.Printf("budgets cache miss: %s", budgetsKey)
-	return nil, false
+	ok := c.get(ctx, key, &budgets, "budget")
+
+	return budgets, ok
 }
 
-func (c *RedisCache) SetBudgets(ctx context.Context, budgets []domain.Budget) {
-	userID, err := domain.UserID(ctx)
-	if err != nil {
-		return
-	}
-	budgetsKey := budgetCacheKey(userID)
-	data, err := json.Marshal(budgets)
-	if err != nil {
-		return
-	}
-
-	if err := c.client.Set(ctx, budgetsKey, data, 30*time.Second).Err(); err != nil {
-		log.Printf("redis set error: %v", err)
-	}
-}
-
-func (c *RedisCache) DeleteBudgets(ctx context.Context) {
-	userID, err := domain.UserID(ctx)
-	if err != nil {
-		return
-	}
-	budgetsKey := budgetCacheKey(userID)
-	if err := c.client.Del(ctx, budgetsKey).Err(); err != nil {
-		log.Printf("redis delete error: %v", err)
-		return
-	}
-
-	log.Printf("budgets cache invalidated: %s", budgetsKey)
-}
-
-func (c *RedisCache) DeleteReports(ctx context.Context) {
+func (c *RedisCache) SetBudgets(
+	ctx context.Context,
+	version int64,
+	budgets []domain.Budget,
+) {
 	userID, err := domain.UserID(ctx)
 	if err != nil {
 		return
 	}
 
-	pattern := fmt.Sprintf("user:%d:report:*", userID)
-	iter := c.client.Scan(ctx, 0, pattern, 100).Iterator()
+	key := budgetCacheKey(userID, version)
 
-	for iter.Next(ctx) {
-		if err := c.client.Del(ctx, iter.Val()).Err(); err != nil {
-			log.Printf("redis delete error: %v", err)
-		}
-	}
-
-	if err := iter.Err(); err != nil {
-		log.Printf("redis scan error: %v", err)
-	}
+	c.set(ctx, key, budgets, "budget")
 }
